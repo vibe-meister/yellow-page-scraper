@@ -1,0 +1,80 @@
+import csv
+import time
+import random
+from selenium import webdriver
+from selenium.webdriver.chrome.service import Service
+from selenium.webdriver.common.by import By
+from webdriver_manager.chrome import ChromeDriverManager
+
+OUTPUT_FILE = "yellowpages_emails.csv"
+
+# Example start links
+business_links = [
+    "https://www.yellowpages.com/moore-ok/mip/broadway-self-storage-478404120"
+]
+
+def get_business_details(driver, url):
+    driver.get(url)
+    time.sleep(random.uniform(2, 4))  # Random delay to mimic human behavior
+
+    try:
+        # Check for blocking message
+        if "Sorry, you have been blocked" in driver.page_source:
+            print(f"Blocked by {url}. Consider using a proxy or VPN.")
+            return {"name": "Blocked", "phone": "N/A", "email": "N/A", "url": url}
+
+        try:
+            name = driver.find_element(By.TAG_NAME, "h1").text
+        except:
+            name = "N/A"
+
+        try:
+            phone = driver.find_element(By.CLASS_NAME, "phone").text
+        except:
+            phone = "N/A"
+
+        try:
+            email_elem = driver.find_element(By.CSS_SELECTOR, "a[href^='mailto:']")
+            email = email_elem.get_attribute("href").replace("mailto:", "")
+        except:
+            email = "N/A"
+
+        return {"name": name, "phone": phone, "email": email, "url": url}
+
+    except Exception as e:
+        print(f"Error processing {url}: {str(e)}")
+        return {"name": "Error", "phone": "N/A", "email": "N/A", "url": url}
+
+def save_to_csv(data, filename):
+    with open(filename, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=["name", "phone", "email", "url"])
+        writer.writeheader()
+        writer.writerows(data)
+    print(f"Saved {len(data)} records to {filename}")
+
+if __name__ == "__main__":
+    options = webdriver.ChromeOptions()
+    options.add_argument("--headless=new")  # Headless mode
+    options.add_argument("--disable-blink-features=AutomationControlled")
+    options.add_argument("--no-sandbox")
+    options.add_argument("--disable-gpu")  # Disable GPU to avoid graphics errors
+    options.add_argument("--window-size=1920,1080")  # Set window size for consistency
+    # Rotate user agents to avoid detection
+    user_agents = [
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:129.0) Gecko/20100101 Firefox/129.0"
+    ]
+    options.add_argument(f"user-agent={random.choice(user_agents)}")
+
+    driver = webdriver.Chrome(service=Service(ChromeDriverManager().install()), options=options)
+
+    results = []
+    for link in business_links:
+        print(f"Visiting {link}")
+        details = get_business_details(driver, link)
+        print(details)
+        results.append(details)
+
+    driver.quit()
+    save_to_csv(results, OUTPUT_FILE)
